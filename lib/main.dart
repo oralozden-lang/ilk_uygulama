@@ -5817,7 +5817,28 @@ class _OnHazirlikEkraniState extends State<OnHazirlikEkrani>
     } catch (_) {}
   }
 
+  // Günü Kapat işlemi sürüyor mu (çift tıklama / paralel çağrı koruması)
+  bool _kapatmaSuruyor = false;
+  // Kapatılan günün tarihi — işlem başında sabitlenir
+  DateTime? _kapatmaTarihi;
+
+  // Günü Kapat — aynı anda yalnızca bir kapatma çalışır. İkinci çağrı
+  // (çift tıklama, zaman aşımı penceresi vb.) hiçbir şey yapmadan döner.
+  // Aksi halde ilk çağrı sonraki güne geçtikten sonra ikinci çağrı eski
+  // günün verisini yeni günün üzerine yazıyordu.
   Future<void> _kaydet() async {
+    if (_kapatmaSuruyor) return;
+    _kapatmaSuruyor = true;
+    _kapatmaTarihi = _secilenTarih;
+    try {
+      await _gunuKapatIslemi();
+    } finally {
+      _kapatmaSuruyor = false;
+      _kapatmaTarihi = null;
+    }
+  }
+
+  Future<void> _gunuKapatIslemi() async {
     // ── Geçmiş gün düzenlemesinde değişiklik onayı ───────────────────────────
     // Düzenleme modu açıkken (_duzenlemeAcik) ve değişiklik yapıldıysa
     // (_degisiklikVar) kullanıcıdan onay al.
@@ -5964,6 +5985,12 @@ class _OnHazirlikEkraniState extends State<OnHazirlikEkrani>
     }
     // ─────────────────────────────────────────────────────────────────────────
 
+    // Onay/sorgu beklenirken ekrandaki tarih değiştiyse kaydetme —
+    // form artık başka günün verisini gösteriyor olabilir.
+    if (_kapatmaTarihi != null &&
+        _tarihKey(_kapatmaTarihi!) != _tarihKey(_secilenTarih)) {
+      return;
+    }
     setState(() => _kaydediliyor = true);
     try {
       final tarihKey = _tarihKey(_secilenTarih);
@@ -6493,7 +6520,7 @@ class _OnHazirlikEkraniState extends State<OnHazirlikEkrani>
 
       // ── Zincirleme güncelleme
       await _zincirGuncelle(
-        baslangicTarihi: _secilenTarih,
+        baslangicTarihi: _kapatmaTarihi ?? _secilenTarih,
         yeniAnaKasaKalani: _anaKasaKalani,
         baslangicGunlukFlot: _flotTutari,
         yeniDovizKalanlari: {
